@@ -36,7 +36,10 @@ export function haversineDistance(
         Math.cos(toRadians(lat2)) *
         Math.sin(dLon / 2) * Math.sin(dLon / 2);
   
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    // Clamp: floating-point rounding can push `a` slightly above 1 for
+    // near-antipodal points, which would make sqrt(1 - a) NaN.
+    const clampedA = Math.min(1, Math.max(0, a));
+    const c = 2 * Math.atan2(Math.sqrt(clampedA), Math.sqrt(1 - clampedA));
     const distance = R * c; // in kilometers
     return distance;
 }
