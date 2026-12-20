@@ -14,16 +14,17 @@ export function getTimeInfo(carpoolDoc: any): { startTime: string, endTime: stri
     let startTime = "";
     let endTime = "";
     
-    if (carpoolDoc?.startTime && carpoolDoc?.endTime) {
-        startTime = carpoolDoc.startTime;
-        endTime = carpoolDoc.endTime;
-    } else if (carpoolDoc?.notes) {
+    // Keep whichever direct field is present; only fall through to the
+    // notes parse for the missing side instead of discarding a known time.
+    startTime = carpoolDoc?.startTime || "";
+    endTime = carpoolDoc?.endTime || "";
+    if ((!startTime || !endTime) && carpoolDoc?.notes) {
         // attempt to extract the time range from the "notes" field using regex pattern (probably don't need this especially once we figure out time formatting issue)
         try {
             const timeMatch = carpoolDoc.notes.match(/Times: [A-Za-z]+: (\d+:\d+)-(\d+:\d+)/);
             if (timeMatch && timeMatch.length >= 3) {
-                startTime = timeMatch[1];
-                endTime = timeMatch[2];
+                startTime = startTime || timeMatch[1];
+                endTime = endTime || timeMatch[2];
             }
         } catch (e) {
             console.error("Error extracting time from notes:", e);
