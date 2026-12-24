@@ -9,14 +9,14 @@ export async function getCoordinatesFromAddress(
 ): Promise<{ lat: number; lng: number }> {
     const address = encodeURIComponent(`${street}, ${city}, ${state} ${zip}`);
 
-    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${address}&key=${apiKey}`;
+    const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${address}&key=${encodeURIComponent(apiKey)}`;
 
     try {
         const response = await axios.get(url);
         const results = response.data.results;
 
-        if (results && results.length > 0) {
-            const location = results[0].geometry.location;
+        if (results && results.length > 0 && results[0]?.geometry?.location) {
+            const location = results[0]?.geometry?.location;
             return { lat: location.lat, lng: location.lng };
         } else {
             throw new Error("No results found.");
