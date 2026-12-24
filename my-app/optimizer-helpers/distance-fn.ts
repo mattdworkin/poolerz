@@ -64,17 +64,14 @@ export async function getDrivingDistance(
       
       // mode=driving for driving distance
       // units=imperial if you want miles/feet, otherwise 'metric' for km
-      const url = `https://maps.googleapis.com/maps/api/distancematrix/json?units=imperial&origins=${origins}&destinations=${destinations}&mode=driving&key=${apiKey}`;
+      const url = `https://maps.googleapis.com/maps/api/distancematrix/json?units=imperial&origins=${encodeURIComponent(origins)}&destinations=${encodeURIComponent(destinations)}&mode=driving&key=${encodeURIComponent(apiKey)}`;
       
       const response = await axios.get(url);
       const data = response.data;
       
-      if (
-        data.rows &&
-        data.rows[0] &&
-        data.rows[0].elements &&
-        data.rows[0].elements[0].status === 'OK'
-      ) {
+      // Optional chaining: an empty rows/elements array previously threw a
+      // TypeError on elements[0].status instead of reaching the error below.
+      if (data.rows?.[0]?.elements?.[0]?.status === 'OK') {
         const element = data.rows[0].elements[0];
         return {
           distanceText: element.distance.text,     // e.g. "43.1 mi"
