@@ -3,7 +3,6 @@ import Footer from "@/components/footer";
 import Header from "@/components/header";
 import Main from "@/components/main";
 import { checkFormCompletion } from "@/lib/user-form-data";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 export default async function Home() {
@@ -20,20 +19,13 @@ export default async function Home() {
     }
 
     return (
-        <div className="flex items-center justify-between h-full flex-col bg-w text-d">
+        <div className="flex min-h-screen flex-col items-center bg-mist text-d">
             <Header
                 userId={userId}
                 isFormComplete={isFormComplete}
                 currentPath="/"
             />
-            <main className="flex-grow">
-                {userId ? (
-                    <Main userName={session?.user?.name} />
-                ) : (
-                    <Main userName={session?.user?.name} />
-                )}
-            </main>
-            {/* <Link href="/optimizer">opt</Link> */}
+            <Main />
             <Footer />
         </div>
     );

@@ -1,5 +1,3 @@
-import { MouseEventHandler } from "react";
-
 interface ToggleProps {
     enabled: boolean;
     onToggle: () => void;

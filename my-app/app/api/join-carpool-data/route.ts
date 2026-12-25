@@ -1,42 +1,41 @@
+import { isId, readBody } from "../validation";
 import { auth } from "@/auth";
-import { postCreateCarpoolData } from "@/lib/create-carpool-data";
+import clientPromise from "@/lib/db";
 import { postUserCarpoolData, getUserCarpoolData } from "@/lib/join-carpool-data";
 
 // POST
 export async function POST(request: Request) {
     // check if authenticated
     const session = await auth();
-    if (!session) {
+    if (!session?.user?.id) {
         return new Response(JSON.stringify({ error: "Not authenticated" }), {
-            status: 500,
+            status: 401,
         });
     }
     try {
-        const {joinCarpoolData} = await request.json();
-        if (!joinCarpoolData) {
-            return new Response(
-                JSON.stringify({
-                    error: "Invalid data",
-                }),
-                { status: 400 }
-            );
+        const { joinCarpoolData } = await readBody(request);
+        const { userId, joinData } = joinCarpoolData ?? {};
+        const carpoolId = joinData?.carpools?.[0]?.carpoolId;
+        if (!isId(userId) || !isId(carpoolId) ||
+            !Array.isArray(joinData.carpools) || joinData.carpools.length !== 1) {
+            return Response.json({ error: "Invalid data" }, { status: 400 });
         }
-        const carpoolId = joinCarpoolData.joinData.carpools[0].carpoolId;
-        const createCarpoolData = joinCarpoolData.createCarpoolData;
-        const userId = joinCarpoolData.userId;
-        const joinData = joinCarpoolData.joinData;
+        if (userId !== session.user.id) {
+            return Response.json({ error: "Forbidden" }, { status: 403 });
+        }
 
-        console.log("carpool ID is");
-        console.log(carpoolId);
+        // A join may only add the authenticated member, never replace pool settings.
+        const client = await clientPromise;
+        const pool = await client.db("poolerz").collection("carpools").updateOne(
+            { carpoolID: carpoolId, "createCarpoolData.isClosed": { $ne: true } },
+            { $addToSet: { "createCarpoolData.carpoolMembers": userId } }
+        );
+        if (!pool.matchedCount) {
+            return Response.json({ error: "Carpool unavailable" }, { status: 404 });
+        }
 
-        // POST the data
-        // Run both functions concurrently
-        const [createCarpoolResult, userCarpoolResult] = await Promise.all([
-            postCreateCarpoolData(carpoolId, createCarpoolData),
-            postUserCarpoolData(userId, joinData)
-        ]);
-        // return success/failure
-        if (createCarpoolResult?.success && userCarpoolResult?.success) {
+        const userCarpoolResult = await postUserCarpoolData(userId, joinData);
+        if (userCarpoolResult?.success) {
             return new Response(
                 JSON.stringify({ message: "Success with POST user-carpool-data", joinCode: carpoolId }),
                 {
@@ -64,9 +63,9 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
     // check if authenticated
     const session = await auth();
-    if (!session) {
+    if (!session?.user?.id) {
         return new Response(JSON.stringify({ error: "Not authenticated" }), {
-            status: 500,
+            status: 401,
         });
     }
 
@@ -76,7 +75,7 @@ export async function GET(request: Request) {
         const userIds = searchParams.getAll("userId");
 
         // check if parameters are valid
-        if (!userIds || userIds.length === 0) {
+        if (!userIds.length || !userIds.every(isId)) {
             return new Response(
                 JSON.stringify({ error: "Invalid parameters" }),
                 {

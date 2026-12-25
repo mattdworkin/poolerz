@@ -22,7 +22,7 @@ export default async function DynamicInfo({
             {session?.user?.id ? (
                 <PoolInfo userId={session?.user?.id} index={index} />
             ) : (
-                <Main userName={session?.user?.name} />
+                <Main />
             )}
             <Footer />
         </div>

@@ -1,8 +1,9 @@
 import moment from "moment";
-import Button from "@components/atoms/Button";
+import Link from "next/link";
 
-const AgendaSection = ({ events, onEventClick }: 
+const AgendaSection = ({ events, onEventClick, failed }:
     { events: CarpoolCalendarEvent[];
+        failed: boolean;
         onEventClick: (event: CarpoolCalendarEvent) => void;
      }) => {
     const today = moment();
@@ -31,7 +32,7 @@ const AgendaSection = ({ events, onEventClick }:
 
 
     return (
-        <div className="w-full bg-white rounded-lg md:px-4 md:py-4 font-sans text-black">
+        <div className="w-full text-d">
             <h2 className="text-2xl font-semibold mb-4 text-black">This Week</h2>
 
             <div className="flex-grow gap-6 overflow-y-auto max-h-[50vh] md:max-h-[80vh] px-3 scrollbar-custom">
@@ -49,47 +50,36 @@ const AgendaSection = ({ events, onEventClick }:
                             {/* Events for this day */}
                             <div className="flex flex-col gap-4 flex-grow mb-10">
                                 {dailyEvents.map((event, idx) => (
-                                    <div key={idx} 
-                                        className="flex flex-col gap-1 cursor-pointer"
+                                    <button type="button" key={idx}
+                                        className="flex w-full flex-col gap-1 rounded-control text-left hover:bg-mist"
                                         onClick={() => onEventClick(event)}
                                     >
-                                        <div className="flex items-center justify-between">
-                                            <div className="flex items-center gap-2">
-                                                <div
+                                        <span className="flex items-center flex-wrap justify-between gap-1">
+                                            <span className="flex items-center gap-2">
+                                                <span
                                                     className="w-4 h-4 rounded-full"
                                                     style={{ backgroundColor: event.color || "#ccc" }}
                                                 />
                                                 <span className="text-sm font-semibold">{event.title}</span>
-                                            </div>
+                                            </span>
                                             <span className="text-xs font-normal">
                                                 {moment(event.start).format("h:mm")} - {moment(event.end).format("h:mm a")}
                                             </span>
-                                        </div>
+                                        </span>
 
                                         {/* Driving role (if needed) */}
                                         {event.isDriving && (
-                                            <div className="text-xs text-black">You are Driving</div>
+                                            <span className="text-xs text-black">You are Driving</span>
                                         )}
-                                    </div>
+                                    </button>
                                 ))}
                             </div>
                         </div>
                     ))
-                ) : (
+                ) : failed ? null : (
                     <div className="flex flex-col items-center justify-center mt-5 md:mt-10">
-                        <p className="text-lg text-center font-semibold mb-4">
-                            You currently have no assigned schedules - 
-                            <br/> create or join a carpool to start!
-                        </p>
-                        <div className="w-2/3">
-                            <Button
-                                text="View Carpools"
-                                type="primary"
-                                onClick={() => {
-                                    window.location.href = "/carpools";
-                                }}
-                            />
-                        </div>
+                        <p className="mb-4 text-center text-gray">No rides scheduled for the next seven days.</p>
+                        <Link href="/carpools" className="action">View carpools</Link>
                     </div>
                 )}
             </div>

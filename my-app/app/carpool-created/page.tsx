@@ -1,4 +1,4 @@
-import React, { Suspense } from "react";
+import React from "react";
 import Footer from "@/components/footer";
 import Header from "@/components/header";
 import { auth } from "@/auth";
@@ -30,7 +30,7 @@ const CarpoolCreatedPageContent: React.FC = async () => {
             {session?.user?.id ? (
                 <CCComp />
             ) : (
-                <Main userName={session?.user?.name} />
+                <Main />
             )}
             <Footer />
         </div>

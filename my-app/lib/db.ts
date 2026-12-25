@@ -14,22 +14,14 @@ const options = {
     },
 };
 
-let client;
-let clientPromise: Promise<MongoClient>;
+const connect = () => new MongoClient(uri, options).connect();
 
-if (process.env.NODE_ENV === "development") {
-    const globalWithMongo = global as typeof globalThis & {
-        _mongoClientPromise?: Promise<MongoClient>;
-    };
-
-    if (!globalWithMongo._mongoClientPromise) {
-        client = new MongoClient(uri, options);
-        globalWithMongo._mongoClientPromise = client.connect();
-    }
-    clientPromise = globalWithMongo._mongoClientPromise;
-} else {
-    client = new MongoClient(uri, options);
-    clientPromise = client.connect();
-}
+// Share the pool across hot reloads in development and module imports in production.
+const mongoGlobal = globalThis as typeof globalThis & {
+    _mongoClientPromise?: Promise<MongoClient>;
+};
+const clientPromise = process.env.NODE_ENV === "development"
+    ? (mongoGlobal._mongoClientPromise ??= connect())
+    : connect();
 
 export default clientPromise;

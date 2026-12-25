@@ -1,53 +1,29 @@
-import { MongoClient, ObjectId } from "mongodb";
-
-const uri = process.env.MONGODB_URI;
-
-if (!uri) {
-    throw new Error("MONGODB_URI is not defined");
-}
-
-const client = new MongoClient(uri);
+import { auth } from "@/auth";
+import clientPromise from "@/lib/db";
+import { ObjectId } from "mongodb";
 
 export async function GET(request: Request) {
-    const { searchParams } = new URL(request.url);
-    const userIds = searchParams.getAll("userId");
-
-/*     if (!userId) {
-        return new Response("User ID is required", { status: 400 });
-    } */
-    if (!userIds || userIds.length === 0) {
-        return new Response("User IDs are required", { status: 400 });
+    const session = await auth();
+    if (!session?.user?.id) {
+        return Response.json({ error: "Not authenticated" }, { status: 401 });
     }
-    
+
+    const userIds = new URL(request.url).searchParams.getAll("userId");
+    if (!userIds.length || !userIds.every(id => ObjectId.isValid(id))) {
+        return new Response("Valid user IDs are required", { status: 400 });
+    }
 
     try {
-        await client.connect();
-        const database = client.db("poolerz");
-        const users = database.collection("users");
+        const client = await clientPromise;
+        const users = client.db("poolerz").collection("users");
+        const objectIds = userIds.map(id => new ObjectId(id));
+        const userDocs = await users.find(
+            { _id: { $in: objectIds } },
+            { projection: { name: 1 } }
+        ).toArray();
 
-        //const user = await users.findOne({ _id: new ObjectId(userId) });
-        const objectIds = userIds.map((id) => new ObjectId(id));
-        const userDocs = await users.find({ _id: { $in: objectIds } }).toArray();
-
-        /* if (!user) {
-            return new Response("User not found", { status: 404 });
-        }
-
-        return new Response(JSON.stringify({ name: user.name }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-        }); */
-
-        const userMap = userDocs.reduce((map, user) => {
-            map[user._id.toString()] = user.name;
-            return map;
-        }, {} as Record<string, string>);
-
-        return new Response(JSON.stringify(userMap), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-        });
-    } catch (error) {
+        return Response.json(Object.fromEntries(userDocs.map(user => [user._id.toString(), user.name])));
+    } catch {
         return new Response("Internal Server Error", { status: 500 });
     }
 }

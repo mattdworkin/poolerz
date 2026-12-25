@@ -66,7 +66,7 @@ export async function getDrivingDistance(
       // units=imperial if you want miles/feet, otherwise 'metric' for km
       const url = `https://maps.googleapis.com/maps/api/distancematrix/json?units=imperial&origins=${encodeURIComponent(origins)}&destinations=${encodeURIComponent(destinations)}&mode=driving&key=${encodeURIComponent(apiKey)}`;
       
-      const response = await axios.get(url);
+      const response = await axios.get(url, { timeout: 15000 });
       const data = response.data;
       
       // Optional chaining: an empty rows/elements array previously threw a

@@ -1,7 +1,7 @@
 import * as React from "react";
 
 const Loading = () => (
-    <svg
+    <svg role="status" aria-label="Loading"
         width="48"
         height="48"
         viewBox="0 0 48 48"

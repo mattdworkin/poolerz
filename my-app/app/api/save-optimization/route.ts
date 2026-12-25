@@ -1,28 +1,31 @@
+import { isId, isObject, readBody } from "../validation";
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/db";
 import { auth } from "@/auth";
 
-function sanitizeResults(results: any) {
-    try {
-        const sanitizedResults = JSON.parse(JSON.stringify(results));
-        
-        if (sanitizedResults.carpools && Array.isArray(sanitizedResults.carpools)) {
-            sanitizedResults.carpools.forEach((carpool: any) => {
-                if (carpool.driverSchedule) {
-                    Object.entries(carpool.driverSchedule).forEach(([day, driver]: [string, any]) => {
-                        if (typeof driver === 'object' && driver !== null) {
-                            carpool.driverSchedule[day] = driver.name || driver.userId || JSON.stringify(driver);
-                        }
-                    });
+interface Driver {
+    name?: string;
+    userId?: string;
+}
+
+interface OptimizationPayload {
+    carpools?: { driverSchedule?: Record<string, string | Driver> }[];
+}
+
+// The request body is already detached from the client and JSON-serializable.
+function sanitizeResults(results: OptimizationPayload) {
+    if (Array.isArray(results.carpools)) {
+        for (const carpool of results.carpools) {
+            const schedule = carpool?.driverSchedule;
+            if (!schedule) continue;
+            for (const [day, driver] of Object.entries(schedule)) {
+                if (driver && typeof driver === "object") {
+                    schedule[day] = driver.name || driver.userId || JSON.stringify(driver);
                 }
-            });
+            }
         }
-        
-        return sanitizedResults;
-    } catch (error) {
-        console.error("Error sanitizing results:", error);
-        return results;
     }
+    return results;
 }
 
 export async function POST(req: Request) {
@@ -35,11 +38,11 @@ export async function POST(req: Request) {
             );
         }
 
-        const { carpoolId, results } = await req.json();
+        const { carpoolId, results } = await readBody(req);
 
-        if (!carpoolId) {
+        if (!isId(carpoolId) || !isObject(results)) {
             return NextResponse.json(
-                { error: "Missing carpoolId" },
+                { error: "Invalid carpoolId or results" },
                 { status: 400 }
             );
         }
@@ -50,9 +53,7 @@ export async function POST(req: Request) {
         const db = client.db();
         
         const carpoolCollection = db.collection("carpools");
-        
-        console.log("Looking for carpoolId:", carpoolId);
-        
+
         const carpool = await carpoolCollection.findOne({ 
             $or: [
                 { carpoolID: carpoolId },
@@ -60,32 +61,12 @@ export async function POST(req: Request) {
                 { "createCarpoolData.carpoolId": carpoolId }
             ]
         });
-        
-        console.log("Found carpool:", carpool);
-        
+
         if (!carpool) {
             return NextResponse.json(
                 { error: "Carpool not found" },
                 { status: 404 }
             );
-        }
-        
-        console.log("Carpool document structure:", JSON.stringify(carpool, null, 2));
-        
-        console.log("Checking direct fields:", {
-            createdBy: carpool.createdBy,
-            ownerId: carpool.ownerId,
-            userId: carpool.userId,
-            creatorId: carpool.creatorId
-        });
-        
-        if (carpool.createCarpoolData) {
-            console.log("Checking nested createCarpoolData fields:", {
-                createdBy: carpool.createCarpoolData.createdBy,
-                ownerId: carpool.createCarpoolData.ownerId,
-                userId: carpool.createCarpoolData.userId,
-                creatorId: carpool.createCarpoolData.creatorId
-            });
         }
         
         const createdBy = carpool.createCarpoolData?.createdBy || 
@@ -98,14 +79,9 @@ export async function POST(req: Request) {
                           carpool.createCarpoolData?.creatorId ||
                           (carpool.createCarpoolData && carpool.createCarpoolData.createCarpoolData?.createdBy);
         
-        console.log("Carpool created by:", createdBy);
-        console.log("Current user:", session.user.id);
-        
-        if (!createdBy) {
-            console.log("Could not determine carpool owner, allowing current user to save results");
-        } else if (createdBy !== session.user.id) {
+        if (createdBy !== session.user.id) {
             return NextResponse.json(
-                { error: "Only the carpool owner can save optimization results", createdBy, userId: session.user.id },
+                { error: "Only the carpool owner can save optimization results" },
                 { status: 403 }
             );
         }

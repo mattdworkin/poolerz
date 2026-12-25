@@ -1,7 +1,7 @@
 "use client";
 
+import type { FormChild } from "@/lib/types";
 import { useState } from "react";
-import { useSession } from "next-auth/react";
 
 export default function OptimizerInput() {
     const [carpoolId, setCarpoolId] = useState("");
@@ -92,7 +92,7 @@ export default function OptimizerInput() {
 
                     // search users carpools to find this carpool
                     const matchingCarpool = userCarpoolData.carpools?.find(
-                        (c: any) => c.carpoolId === doc.carpoolID
+                        (c: Carpool) => c.carpoolId === doc.carpoolID
                     );
 
                     // if found, take the driving availability
@@ -126,7 +126,7 @@ export default function OptimizerInput() {
                                 formData.userFormData.children
                             )
                                 ? formData.userFormData.children.map(
-                                      (child: any) => child.name
+                                      (child: FormChild) => child.name
                                   )
                                 : [],
                             carCapacity: formData.userFormData.carCapacity || 0, //! pulls from form data, not sure if we want from userCarpoolData

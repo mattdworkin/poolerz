@@ -1,3 +1,4 @@
+import { isId, isObject, readBody } from "../validation";
 import { auth } from "@/auth";
 import { postCreateCarpoolData, getCreateCarpoolData } from "@/lib/create-carpool-data";
 import { customAlphabet } from 'nanoid';
@@ -6,28 +7,17 @@ import { customAlphabet } from 'nanoid';
 export async function POST(request: Request) {
     // check if authenticated
     const session = await auth();
-    if (!session) {
+    if (!session?.user?.id) {
         return new Response(JSON.stringify({ error: "Not authenticated" }), {
-            status: 500,
+            status: 401,
         });
     }
     try {
-        // creating random carpoolID
-        let carpoolId = "";
-        let existingData: any = null;
-        const ALPHANUMERIC = '0123456789abcdefghijklmnopqrstuvwxyz';
-        const nanoid = customAlphabet(ALPHANUMERIC, 6);
-        // use a do-while loop to generate and check the ID
-        do {
-            carpoolId = nanoid();
-            existingData = await getCreateCarpoolData({"carpoolID" : carpoolId});
-        } while (existingData); // continue looping if any record is found
-
         // get passed-in data
-        const {createCarpoolData} = await request.json();
+        const {createCarpoolData} = await readBody(request);
 
         // check if data is valid
-        if (!createCarpoolData) {
+        if (!isObject(createCarpoolData) || !isId(createCarpoolData.creatorId)) {
             return new Response(
                 JSON.stringify({
                     error: "Invalid data",
@@ -36,7 +26,24 @@ export async function POST(request: Request) {
             );
         }
 
-        // POST the data
+        if (createCarpoolData.creatorId !== session.user.id ||
+            !Array.isArray(createCarpoolData.carpoolMembers) ||
+            createCarpoolData.carpoolMembers.length !== 1 ||
+            createCarpoolData.carpoolMembers[0] !== session.user.id) {
+            return Response.json({ error: "Forbidden" }, { status: 403 });
+        }
+
+        // creating random carpoolID
+        let carpoolId = "";
+        let existingData;
+        const ALPHANUMERIC = '0123456789abcdefghijklmnopqrstuvwxyz';
+        const nanoid = customAlphabet(ALPHANUMERIC, 6);
+        // use a do-while loop to generate and check the ID
+        do {
+            carpoolId = nanoid();
+            existingData = await getCreateCarpoolData({"carpoolID" : carpoolId});
+        } while (existingData); // continue looping if any record is found
+
         const result = await postCreateCarpoolData(carpoolId, createCarpoolData);
 
         // return success/failure
@@ -68,9 +75,9 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
     // check if authenticated
     const session = await auth();
-    if (!session) {
+    if (!session?.user?.id) {
         return new Response(JSON.stringify({ error: "Not authenticated" }), {
-            status: 500,
+            status: 401,
         });
     }
 
@@ -92,15 +99,13 @@ export async function GET(request: Request) {
 
         // GET the data
         // Build query conditions based on provided parameters
-        let query = [];
-        if (carpoolId) {
-        query.push({"carpoolID" : carpoolId});
-        } else if (creatorId) {
-        query.push({"createCarpoolData.creatorId" : creatorId});
+        if (creatorId && creatorId !== session.user.id) {
+            return Response.json({ error: "Forbidden" }, { status: 403 });
         }
-
-        // Retrieve the data from the database
-        const createCarpoolData = await getCreateCarpoolData(query[0]);
+        const query: Record<string, string> = carpoolId
+            ? { carpoolID: carpoolId }
+            : { "createCarpoolData.creatorId": session.user.id };
+        const createCarpoolData = await getCreateCarpoolData(query);
 
         // return success/failure
         if (createCarpoolData) {

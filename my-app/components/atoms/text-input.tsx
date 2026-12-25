@@ -1,4 +1,4 @@
-import React, { ReactNode, useState } from "react";
+import React, { ReactNode, useId, useState } from "react";
 import ErrorText from "./error-text";
 import keyboardScroll from "@lib/keyboard-scroll";
 
@@ -11,7 +11,6 @@ interface Props {
     placeholder?: string;
     error?: string;
     inputType?: string;
-    key?: string;
     required?: boolean;
 }
 
@@ -24,9 +23,10 @@ export default function TextInput({
     placeholder = "",
     error = "",
     inputType = "text",
-    key = "",
     required = false,
 }: Props) {
+    const generatedId = useId();
+    const id = formValue.id || generatedId;
     const [value, setValue] = useState(currentValue);
 
     return (
@@ -34,24 +34,25 @@ export default function TextInput({
             {label && (
                 <label
                     className="text-black text-base font-normal leading-normal"
-                    htmlFor={formValue ? formValue.name : undefined}
+                    htmlFor={id}
                 >
                     {label}
                     {required && (
-                        <span className="text-asterisks-red text-sm">*</span>
+                        <span className="text-darkred text-sm">*</span>
                     )}
                 </label>
             )}
             <input
-                key={key}
                 type={inputType}
                 onFocus={(e) => keyboardScroll(e)}
                 {...formValue}
-                className={`w-full py-2.5 px-2 bg-lightgray items-center border rounded ${
-                    disabled ? "!bg-black" : "!bg-secondary-background"
-                } ${
-                    error ? "border-error-red" : "border-black"
-                } text-black focus:outline-none focus:border-2 focus:border-blue`}
+                id={id}
+                disabled={disabled || Boolean(formValue.disabled)}
+                aria-label={label ? undefined : placeholder}
+                aria-required={required}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? `${id}-error` : undefined}
+                className={`field ${error ? "border-darkred" : ""}`}
                 onClick={(event) => {
                     event.stopPropagation();
                 }}
@@ -64,7 +65,7 @@ export default function TextInput({
                 placeholder={placeholder}
                 value={value}
             />
-            <ErrorText error={error} />
+            <ErrorText id={`${id}-error`} error={error} />
         </div>
     );
 }

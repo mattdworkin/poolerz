@@ -1,17 +1,10 @@
-import React from "react";
-
-const Footer: React.FC = () => {
+export default function Footer() {
     return (
-        <footer className="w-full flex flex-col md:flex-row justify-between items-center text-gray-700 bg-gradient-to-r from-gray-200 to-gray-400 py-6 px-10 shadow-lg border-t border-gray-300">
-            <div className="text-sm font-semibold">
-                © {new Date().getFullYear()} Poolerz. All rights reserved.
-            </div>
-            <div className="text-sm mt-4 md:mt-0">
-                <span className="font-medium">Powered by</span>{" "}
-                <span className="text-blue-600 font-bold">JDA @ GT</span>
+        <footer className="mt-auto w-full border-t border-line bg-white text-sm text-gray">
+            <div className="mx-auto flex max-w-screen-2xl flex-wrap justify-between gap-2 px-gutter py-6">
+                <span>© {new Date().getFullYear()} Poolerz. All rights reserved.</span>
+                <span>Powered by <strong className="text-brand">JDA @ GT</strong></span>
             </div>
         </footer>
     );
-};
-
-export default Footer;
+}

@@ -1,3 +1,5 @@
+import { isId, readBody } from "../validation";
+import { auth } from "@/auth";
 import { NextRequest, NextResponse } from "next/server";
 import clientPromise from "@/lib/db";
 
@@ -5,24 +7,16 @@ const dbName = "poolerz";
 const USER_CARPOOL_COLLECTION = "user-carpool-data";
 const CARPOOLS_COLLECTION = "carpools";
 
-async function connect() {
-    try {
-        const client = await clientPromise;
-        return client;
-    } catch (error) {
-        console.error("Failed to connect to the MongoDB server", error);
-        throw error;
-    }
-}
-
 export async function POST(request: NextRequest) {
     try {
-        const body = await request.json();
+        const session = await auth();
+        if (!session?.user?.id) {
+            return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+        }
+        const body = await readBody(request);
         const { carpoolId, userId } = body;
 
-        console.log("Leaving carpool:", carpoolId, "for user:", userId);
-
-        if (!carpoolId || !userId) {
+        if (!isId(carpoolId) || !isId(userId)) {
             console.error("Missing carpoolId or userId");
             return NextResponse.json(
                 { error: "Missing carpoolId or userId" },
@@ -30,7 +24,11 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        const client = await connect();
+        if (userId !== session.user.id) {
+            return Response.json({ error: "Forbidden" }, { status: 403 });
+        }
+
+        const client = await clientPromise;
         const db = client.db(dbName);
 
         //  get the user's current carpool data
@@ -46,7 +44,7 @@ export async function POST(request: NextRequest) {
 
         // filter out the carpool to leave
         const updatedCarpools = existingUser.userData.carpools.filter(
-            (carpool: any) => carpool.carpoolId !== carpoolId
+            (carpool: Carpool) => carpool.carpoolId !== carpoolId
         );
 
         // update user-carpool-data
@@ -58,8 +56,6 @@ export async function POST(request: NextRequest) {
                 }
             }
         );
-
-        console.log("User carpool update result:", userCarpoolResult);
 
         // update the carpool's members list
         const carpoolDb = db.collection(CARPOOLS_COLLECTION);
@@ -86,8 +82,6 @@ export async function POST(request: NextRequest) {
                 }
             }
         );
-
-        console.log("Carpool update result:", carpoolResult);
 
         if (userCarpoolResult.modifiedCount === 0 && carpoolResult.modifiedCount === 0) {
             return NextResponse.json(

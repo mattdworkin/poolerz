@@ -1,3 +1,4 @@
+import type { CarpoolTimes } from "@/lib/types";
 // Time display helper functions (made to display start and end times respectively in the optimization results)
 
 /**
@@ -10,7 +11,7 @@
  * @param carpoolDoc - the carpool document object that may include time information either as separate fields or embedded in the notes
  * @returns an object containing "startTime" and "endTime" as strings. If no valid time info is found, both strings will be empty
  */
-export function getTimeInfo(carpoolDoc: any): { startTime: string, endTime: string } {
+export function getTimeInfo(carpoolDoc: CarpoolTimes | null | undefined): { startTime: string, endTime: string } {
     let startTime = "";
     let endTime = "";
     
@@ -61,7 +62,7 @@ export function formatTimeForDisplay(startTime?: string, endTime?: string): stri
  * @param carpoolDoc - the carpool document that contains time details
  * @returns a formatted string representing the time range (or a default message if time data is missing)
  */
-export function getCarpoolTimeDisplay(carpoolDoc: any): string {
+export function getCarpoolTimeDisplay(carpoolDoc: CarpoolTimes | null | undefined): string {
     const { startTime, endTime } = getTimeInfo(carpoolDoc);
     return formatTimeForDisplay(startTime, endTime);
 }

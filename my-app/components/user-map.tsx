@@ -1,3 +1,4 @@
+import Image from "next/image";
 import React, { useEffect, useState } from "react";
 import { GoogleMap, Marker, InfoWindow, useJsApiLoader } from "@react-google-maps/api";
 
@@ -8,11 +9,15 @@ interface UserMapProps {
 const UserMap: React.FC<UserMapProps> = ({ addressMap }) => {
   const [locations, setLocations] = useState<{ lat: number; lng: number; address: string }[]>([]);
   const [activeMarker, setActiveMarker] = useState<number | null>(null);
-  const { isLoaded } = useJsApiLoader({
+  const [pending, setPending] = useState(true);
+  const { isLoaded, loadError } = useJsApiLoader({
     googleMapsApiKey: process.env.NEXT_PUBLIC_USER_MAP_API_KEY || "",
   });
 
   useEffect(() => {
+    const controller = new AbortController();
+    setPending(true);
+    setActiveMarker(null);
     const fetchCoordinates = async () => {
       const geocodedLocations: { lat: number; lng: number; address: string }[] = [];
       for (const address of Object.values(addressMap)) {
@@ -20,22 +25,27 @@ const UserMap: React.FC<UserMapProps> = ({ addressMap }) => {
           const response = await fetch(
             `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(
               address
-            )}&key=${process.env.NEXT_PUBLIC_USER_MAP_API_KEY}`
+            )}&key=${process.env.NEXT_PUBLIC_USER_MAP_API_KEY}`, { signal: controller.signal }
           );
           const data = await response.json();
           if (data.results && data.results[0]) {
             const { lat, lng } = data.results[0].geometry.location;
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
             const formattedAddress = data.results[0].formatted_address;
             geocodedLocations.push({ lat, lng, address: formattedAddress });
           }
-        } catch (error) {
-          console.error("Error geocoding address:", address, error);
+        } catch {
+          if (controller.signal.aborted) return;
         }
       }
-      setLocations(geocodedLocations);
+      if (!controller.signal.aborted) {
+        setLocations(geocodedLocations);
+        setPending(false);
+      }
     };
 
     fetchCoordinates();
+    return () => controller.abort();
   }, [addressMap]);
 
   // Generate Google Maps Directions URL
@@ -45,9 +55,10 @@ const UserMap: React.FC<UserMapProps> = ({ addressMap }) => {
     return `${baseUrl}${addresses.join("/")}`;
   };
 
-  if (!isLoaded || locations.length === 0) {
-    return <div>Loading map...</div>;
+  if (loadError || (!pending && !locations.length)) {
+    return <p role="status">Map unavailable. No locations to display.</p>;
   }
+  if (!isLoaded || pending) return <p role="status">Loading map…</p>;
 
   return (
     <div>
@@ -83,21 +94,10 @@ const UserMap: React.FC<UserMapProps> = ({ addressMap }) => {
           href={generateGoogleMapsUrl()}
           target="_blank"
           rel="noopener noreferrer"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            padding: "10px",
-            color: " #4B859F",
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = "#A5C2CF")}
-          onMouseLeave={(e) => (e.currentTarget.style.color = "#4B859F")}
+          className="inline-flex items-center gap-2 p-2 font-medium text-brand hover:underline"
         >
-            View on Google Maps
-            <img
-            src="/diagonal-arrow.svg"
-            alt="Go To"
-            style={{ width: "24px", height: "24px", marginLeft: "5px" }}
-            />
+          View on Google Maps
+          <Image src="/diagonal-arrow.svg" alt="" width={24} height={24} />
         </a>
       </div>
     </div>

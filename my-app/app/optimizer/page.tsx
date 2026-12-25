@@ -3,8 +3,10 @@
 import React, { useState } from "react";
 import { runOptimizer } from "../../lib/example-usage"; // get the optimizer
 
+type Results = Awaited<ReturnType<typeof runOptimizer>>;
+
 const OptimizerPage: React.FC = () => {
-    const [results, setResults] = useState<any>(null);
+    const [results, setResults] = useState<Results | null>(null);
     const [td, setTd] = useState<number>(4); // default value
 
     const handleRadioChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -22,10 +24,10 @@ const OptimizerPage: React.FC = () => {
         }
     };
 
-    const renderClusters = (clusters: any[], title: string) => (
+    const renderClusters = (clusters: Results["initialClusters"], title: string) => (
         <div style={{ marginBottom: "20px" }}>
             <h1 className="text-lg">{title}</h1>
-            {clusters.map((cluster: any, index: number) => (
+            {clusters.map((cluster, index: number) => (
                 <div key={index} style={{ marginBottom: "10px" }}>
                     <h4>Cluster {index}</h4>
                     <h5>Users:</h5>
@@ -37,7 +39,7 @@ const OptimizerPage: React.FC = () => {
                             padding: 0,
                         }}
                     >
-                        {cluster.users.map((user: any) => (
+                        {cluster.users.map((user) => (
                             <li
                                 key={user.userId}
                                 style={{ marginRight: "10px" }}
@@ -113,7 +115,7 @@ const OptimizerPage: React.FC = () => {
                                 padding: 0,
                             }}
                         >
-                            {results.unclusteredUsers?.map((user: any) => (
+                            {results.unclusteredUsers?.map((user) => (
                                 <li
                                     key={user.userId}
                                     style={{ marginRight: "10px" }}

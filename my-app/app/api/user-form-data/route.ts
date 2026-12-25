@@ -1,19 +1,20 @@
+import { isId, isObject, readBody } from "../validation";
 import { auth } from "@/auth";
 import { postUserFormData, getUserFormData } from "@/lib/user-form-data";
 
 // POST
 export async function POST(request: Request) {
     const session = await auth();
-    if (!session) {
+    if (!session?.user?.id) {
         return new Response(JSON.stringify({ error: "Not authenticated" }), {
-            status: 500,
+            status: 401,
         });
     }
 
     try {
-        const { userId, userFormData } = await request.json();
+        const { userId, userFormData } = await readBody(request);
 
-        if (!userId) {
+        if (!isId(userId) || !isObject(userFormData)) {
             return new Response(
                 JSON.stringify({
                     error: "Invalid data",
@@ -23,6 +24,10 @@ export async function POST(request: Request) {
         }
 
         // POST the data
+        if (userId !== session.user.id) {
+            return Response.json({ error: "Forbidden" }, { status: 403 });
+        }
+
         const result = await postUserFormData(userId, userFormData);
 
         // return success/failure
@@ -53,9 +58,9 @@ export async function POST(request: Request) {
 // GET
 export async function GET(request: Request) {
     const session = await auth();
-    if (!session) {
+    if (!session?.user?.id) {
         return new Response(JSON.stringify({ error: "Not authenticated" }), {
-            status: 500,
+            status: 401,
         });
     }
 
@@ -63,7 +68,7 @@ export async function GET(request: Request) {
         const { searchParams } = new URL(request.url);
         const userIds = searchParams.getAll("userId");
 
-        if (!userIds || userIds.length === 0) {
+        if (!userIds.length || !userIds.every(isId)) {
             return new Response(
                 JSON.stringify({ error: "Invalid parameters" }),
                 {

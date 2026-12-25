@@ -3,22 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import AddModal from "@/components/modals/add-modal";
 import BackButton from "@/components/atoms/back-button";
-
-// fade-in effect
-const fadeInAnimation = `
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-`;
 
 interface UserLocation {
   address: string;
@@ -52,9 +37,6 @@ interface UserFormProps {
 export default function UserForm({ userId }: UserFormProps) {
   const router = useRouter();
   const [formStep, setFormStep] = useState(1);
-  const [isChildModalOpen, setIsChildModalOpen] = useState(false);
-  const [newChildName, setNewChildName] = useState("");
-  const [newChildAge, setNewChildAge] = useState("");
   const [selectedChildCount, setSelectedChildCount] = useState(0);
   const [childrenAnimatingOut, setChildrenAnimatingOut] = useState<number[]>([]);
 
@@ -155,25 +137,6 @@ export default function UserForm({ userId }: UserFormProps) {
   function handleZipChange(value: string) {
     const formattedValue = value.replace(/\D/g, '').slice(0, 5);
     updateLocationField("zipCode", formattedValue);
-  }
-
-  function addChild(name: string, age: string) {
-    setUserFormData((prev) => ({
-      ...prev,
-      children: [...prev.children, { name, age }],
-      numChildren: prev.children.length + 1
-    }));
-  }
-
-  function handleAddChild() {
-    if (newChildName.trim() === "" || newChildAge.trim() === "") {
-      return;
-    }
-    
-    addChild(newChildName, newChildAge);
-    setNewChildName("");
-    setNewChildAge("");
-    setIsChildModalOpen(false);
   }
 
   const handleAddNewChild = () => {

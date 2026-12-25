@@ -9,23 +9,13 @@ interface Props {
 export default function BackButton({ onClick, disabled }: Props) {
     return (
         <button
-            className={`group flex items-center transition-all duration-200 text-b`}
+            type="button"
+            className="inline-flex min-h-11 items-center gap-1 rounded-control text-sm font-semibold text-brand hover:underline"
             onClick={onClick}
             disabled={disabled}
         >
-            <Image
-                src="/back-arrow2.svg"
-                alt="Back arrow"
-                width={25}
-                height={25}
-                className={`filter-blue`}
-            />
-
-            <div
-                className={`text-lg font-medium text-blue group-hover:text-blue text-blue`}
-            >
-                Back
-            </div>
+            <Image src="/back-arrow2.svg" alt="" width={22} height={22} />
+            Back
         </button>
     );
 }

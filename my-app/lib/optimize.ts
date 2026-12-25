@@ -1,7 +1,8 @@
+import type { FormChild, CarpoolTimes } from "@/lib/types";
 // example-usage.ts
 import { optimizeCarpools } from "@/optimizer/optimizer";
 
-export function extractTimeInfo(carpoolDoc: any) {
+export function extractTimeInfo(carpoolDoc: CarpoolTimes | null | undefined) {
     let startTime = "";
     let endTime = "";
     
@@ -109,7 +110,7 @@ export async function Optimizer(carpoolId: string) {
 
                     // search users carpools to find this carpool
                     const matchingCarpool = userCarpoolData.carpools?.find(
-                        (c: any) => c.carpoolId === doc.carpoolID
+                        (c: Carpool) => c.carpoolId === doc.carpoolID
                     );
 
                     // if found, take the driving availability
@@ -137,7 +138,7 @@ export async function Optimizer(carpoolId: string) {
                         const nameData = await nameResponse.json();
 
                         const matchingCarpool = userCarpoolData.carpools?.find(
-                            (c: any) => c.carpoolId === doc.carpoolID
+                            (c: Carpool) => c.carpoolId === doc.carpoolID
                         );
                 
                         // Extract carCapacity and location from the matching carpool
@@ -157,7 +158,7 @@ export async function Optimizer(carpoolId: string) {
                                 formData.userFormData.children
                             )
                                 ? formData.userFormData.children.map(
-                                      (child: any) => child.name
+                                      (child: FormChild) => child.name
                                   )
                                 : [],
                             //carCapacity: userCarpoolData.carCapacity || 0, //! pulls from form data, not sure if we want from userCarpoolData
@@ -174,7 +175,7 @@ export async function Optimizer(carpoolId: string) {
         }
     }
 
-    async function run(data: any) {
+    async function run(data: Parameters<typeof optimizeCarpools>[0] & CarpoolTimes) {
         const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
         if (!apiKey) {
             throw new Error('Google Maps API key is not configured');

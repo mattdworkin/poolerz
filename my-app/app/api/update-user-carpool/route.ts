@@ -1,33 +1,32 @@
+import { isId, isObject, readBody } from "../validation";
+import { auth } from "@/auth";
 import { NextRequest, NextResponse } from "next/server";
 import clientPromise from "@/lib/db";
 
 const dbName = "poolerz";
 const collectionName = "user-carpool-data";
 
-// Database connection helper function
-async function connect() {
-    try {
-        const client = await clientPromise;
-        return client;
-    } catch (error) {
-        console.error("Failed to connect to the MongoDB server", error);
-        throw error;
-    }
-}
-
 export async function POST(request: NextRequest) {
     try {
-        const body = await request.json();
+        const session = await auth();
+        if (!session?.user?.id) {
+            return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
+        }
+        const body = await readBody(request);
         const { userId, carpoolId, carpoolData, userLocation } = body;
 
-        if (!userId || !carpoolId || !carpoolData) {
+        if (!isId(userId) || !isId(carpoolId) || !isObject(carpoolData) || carpoolData.carpoolId !== carpoolId) {
             return NextResponse.json(
                 { error: "Missing userId, carpoolId, or carpoolData" },
                 { status: 400 }
             );
         }
 
-        const client = await connect();
+        if (userId !== session.user.id) {
+            return Response.json({ error: "Forbidden" }, { status: 403 });
+        }
+
+        const client = await clientPromise;
         const db = client.db(dbName);
         const collection = db.collection(collectionName);
 
@@ -43,7 +42,7 @@ export async function POST(request: NextRequest) {
         const existingCarpools = existingUser.userData.carpools || [];
 
         const carpoolIndex = existingCarpools.findIndex(
-            (carpool: any) => carpool.carpoolId === carpoolId
+            (carpool: Carpool) => carpool.carpoolId === carpoolId
         );
 
         if (carpoolIndex === -1) {
@@ -55,7 +54,7 @@ export async function POST(request: NextRequest) {
 
         existingCarpools[carpoolIndex] = carpoolData;
 
-        const updateObj: any = {
+        const updateObj: Record<string, unknown> = {
             "userData.carpools": existingCarpools
         };
 

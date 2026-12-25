@@ -1,55 +1,47 @@
 "use client";
+import type { FormChild } from "@/lib/types";
 import { useRouter } from "next/navigation";
 import React, { useState, useEffect, useCallback } from "react";
 import BackButton from "@/components/atoms/back-button";
 import AddModal from "@/components/modals/add-modal";
 import Button from "@/components/atoms/Button";
 import Toggle from "@components/atoms/toggle-button";
-import { Optimizer } from "@/lib/optimize";
+import dynamic from "next/dynamic";
 import EditIcon from "./icons/EditIcon";
 import CaretIcon from "./icons/CaretIcon";
 import Loading from "./icons/Loading";
-import UserMap from "./user-map";
+
 import MyCarpoolMembers from "@components/my-members";
 
-interface UserWithCoords {
-    userId: string;
-    name: string;
-    children?: string[];
-    coordinates: {
-        lat: number;
-        lng: number;
-    };
+const UserMap = dynamic(() => import("./user-map"), {
+    ssr: false,
+    loading: () => <Loading />,
+});
+
+type Driver = string | { userId: string; name?: string };
+
+interface DisplayCluster {
+    users: {
+        userId: string;
+        name: string;
+        children: string[];
+        drivingDays?: (number | string)[];
+        availability?: (number | string)[];
+    }[];
+    drivingSchedule: { userId: string; drivingDays: number[] }[] | Record<string, Driver>;
 }
 
-interface ClusterWithSchedule {
-    users: UserWithCoords[];
-    centroid: {
-        lat: number;
-        lng: number;
-    };
-    drivingSchedule: Record<string, string>; // day -> driver name
+function errorMessage(error: unknown) {
+    return error && typeof error === "object" && "message" in error &&
+        typeof error.message === "string" ? error.message : "";
 }
 
-interface OptimizerResults {
-    initialClusters: any[];
-    validatedClusters: any[];
-    finalClusters: ClusterWithSchedule[];
-    unclusteredUsers: UserWithCoords[];
-    timeInfo?: {
-        startTime: string;
-        endTime: string;
-    };
-}
-
-// Maya Note: I moved these interfaces to new-types.d.ts so that I can re-use it for my calendar-view
-// Annie Note: I had to bring these back bc if I get rid of them, I get a type error in the optimizer function
 interface TransformedCarpool {
     id: number;
-    members: string[][];
-    memberIds: string[];
+    members: string[][] | SavedResults["carpools"][number]["members"];
+    memberIds?: string[];
     riders: string[];
-    driverSchedule: Record<string, string> | any; // Use any temporarily to resolve type issue
+    driverSchedule: Record<string, Driver>;
     totalDistance: number;
     startTime?: string;
     endTime?: string;
@@ -57,13 +49,22 @@ interface TransformedCarpool {
 
 interface TransformedResults {
     carpools: TransformedCarpool[];
-    unassignedMembers: string[];
-    unassignedMemberIds: string[];
+    unassignedMembers: (string | string[])[];
+    unassignedMemberIds?: string[];
     metrics: {
         totalClusters: number;
         totalMembers: number;
         unassignedCount: number;
     };
+}
+
+interface SavedResults {
+    carpools: (Omit<TransformedCarpool, "members" | "driverSchedule"> & {
+        members: [string, string | string[]][];
+        driverSchedule: Record<string, string>;
+    })[];
+    unassignedMembers: string[][];
+    metrics: TransformedResults["metrics"];
 }
 
 interface PoolInfoProps {
@@ -81,19 +82,20 @@ const DAYS_OF_WEEK = [
     { label: "S", value: "S", number: 6 },
 ];
 
-const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
+const daysOfWeek = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+
+const CarpoolPage: React.FC<PoolInfoProps> = ({ userId }) => {
     const [foundCarpool, setFoundCarpool] = useState<Carpool>(); // found in user-carpool-data
-    const [carpoolOrgInfo, setCarpoolOrgInfo] = useState<CreateCarpoolData>();
+    const [carpoolOrgInfo, setCarpoolOrgInfo] = useState<Partial<CreateCarpoolData>>();
     const [isOwner, setIsOwner] = useState(false);
-    const daysOfWeek = [
-        "Sunday",
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday",
-    ];
     const [carpoolDays, setCarpoolDays] = useState<string>(); // found from create-carpool
     const [startTime, setStartTime] = useState<string>(); // start time from carpoolOrgInfo
     const [endTime, setEndTime] = useState<string>(); // end time from carpoolOrgInfo
@@ -107,8 +109,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
     const [isEditingOrgInfo, setIsEditingOrgInfo] = useState(false);
     const [isEditingMyInfo, setIsEditingMyInfo] = useState(false);
 
-    const [tempOrgInfo, setTempOrgInfo] = useState<any>(null);
-    const [tempMyInfo, setTempMyInfo] = useState<any>(null);
+    const [, setTempOrgInfo] = useState<typeof carpoolOrgInfo | null>(null);
 
     const [tempOrgAddress, setTempOrgAddress] = useState<string>("");
     const [tempOrgCity, setTempOrgCity] = useState<string>("");
@@ -118,7 +119,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
     const [tempStartTime, setTempStartTime] = useState<string>("");
     const [tempEndTime, setTempEndTime] = useState<string>("");
 
-    const [tempDrivingDays, setTempDrivingDays] = useState<number[]>([]);
+    const [, setTempDrivingDays] = useState<number[]>([]);
     const [tempDrivingAvailability, setTempDrivingAvailability] = useState<
         string[]
     >([]);
@@ -136,14 +137,14 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
     const [userIdToNameMap, setUserIdToNameMap] = useState<
         Record<string, string>
     >({});
-    const [groupAddresses, setGroupAddresses] = useState<Record<string, any>>(
+    const [groupAddresses, setGroupAddresses] = useState<Record<string, string>>(
         {}
     );
     const [groupPhoneNumbers, setGroupPhoneNumbers] = useState<
-        Record<string, any>
+        Record<string, string>
     >({});
     const [groupNotes, setGroupNotes] = useState<
-        Record<string, any>
+        Record<string, string>
     >({});
     const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
     const [leaveError, setLeaveError] = useState<string | null>(null);
@@ -163,7 +164,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
             console.log(carpoolOrgInfo);
 
             // Spread the existing carpool data and update 'isClosed'
-            const updatedOrgInfo: any = {
+            const updatedOrgInfo = {
                 ...carpoolOrgInfo,
                 isClosed: updateClosed,
             };
@@ -186,15 +187,15 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                 const error = await response.json();
                 throw new Error(error.message || "Failed to close carpool");
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error("Error closing carpool:", error);
-            setLeaveError(error.message || "Failed to close carpool");
+            setLeaveError(errorMessage(error) || "Failed to close carpool");
         }
     };
 
     const toggleClose = async () => {
         // toggle update closed
-        let update = carpoolOrgInfo?.isClosed ? false : true;
+        const update = carpoolOrgInfo?.isClosed ? false : true;
 
         await closeCarpool(update);
         //setIsClosed((prev) => !prev);
@@ -210,7 +211,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
     const [loadingMembers, setLoadingMembers] = useState(false);
     const [loadingResults, setLoadingResults] = useState(false);
     const [loadingOrg, setLoadingOrg] = useState(false);
-    const [loadingInfo, setLoadingInfo] = useState(false);
+    const [, setLoadingInfo] = useState(false);
     const [results, setResults] = useState<TransformedResults | null>(null);
     const [optimizerError, setOptimizerError] = useState<string | null>(null);
 
@@ -292,7 +293,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                 const data = await response.json();
 
                 const addressMap = data.createCarpoolData.reduce(
-                    (acc: Record<string, string>, user: any) => {
+                    (acc: Record<string, string>, user: { userId: string; userData: JoinCarpoolData }) => {
                         const userId = user.userId;
                         const address = user.userData?.userLocation
                             ? `${user.userData.userLocation.address}, ${user.userData.userLocation.city}, ${user.userData.userLocation.state} ${user.userData.userLocation.zipCode}`
@@ -340,7 +341,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                 const data = await response.json();
                 console.log("User Form Data Response:", data.userFormData);
                 const phoneMap = data.userFormData.reduce(
-                    (acc: Record<string, string>, user: any) => {
+                    (acc: Record<string, string>, user: UserDocument) => {
                         const userId = user.userId;
                         const phoneNumber =
                             user.userFormData?.phoneNumber || "N/A";
@@ -400,7 +401,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
     };
     
     const processOptimizationResults = async (
-        data: any,
+        data: { results?: SavedResults | null },
         userIdToNameMap: Record<string, string>
     ) => {
         try {
@@ -408,17 +409,16 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                 return null;
             }
 
-            const results = JSON.parse(JSON.stringify(data.results));
+            const results: SavedResults = JSON.parse(JSON.stringify(data.results));
             //console.log("Results pre carpool:", results);
             //console.log("PROCESS: User ID to Name Map:", userIdToNameMap);
 
             if (results.carpools && Array.isArray(results.carpools)) {
-                results.carpools.forEach((carpool: TransformedCarpool) => {
+                results.carpools.forEach((carpool) => {
                     if (carpool.members && Array.isArray(carpool.members)) {
                         carpool.members = carpool.members.map(
-                            (member: string[]) => {
-                                //const userId = Array.isArray(member) ? member[0] : member;
-                                const [userId, placeholder] = member;
+                            (member): [string, string] => {
+                                const [userId] = member;
                                 const name = userIdToNameMap[userId] || "Empty";
                                 return [userId, name];
                             }
@@ -427,12 +427,12 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                 });
             }
             if (results.carpools && Array.isArray(results.carpools)) {
-                results.carpools.forEach((carpool: TransformedCarpool) => {
+                results.carpools.forEach((carpool) => {
                     if (carpool.driverSchedule) {
                         Object.entries(carpool.driverSchedule).forEach(
                             ([day, driverId]) => {
                                 carpool.driverSchedule[day] =
-                                    userIdToNameMap[driverId as string] ||
+                                    userIdToNameMap[driverId] ||
                                     "Unknown Driver";
                             }
                         );
@@ -535,6 +535,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                 console.log("Running optimizer for carpoolId:", carpoolId);
 
                 try {
+                    const { Optimizer } = await import("@/lib/optimize");
                     const optimizerResults = await Optimizer(carpoolId);
 
                     console.log("Raw optimizer results:", optimizerResults);
@@ -592,7 +593,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                     try {
                         const transformedResults = {
                             carpools: optimizerResults.finalClusters.map(
-                                (cluster, index) => {
+                                (cluster: DisplayCluster, index) => {
                                     try {
                                         if (
                                             !cluster.users ||
@@ -673,9 +674,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                             ) {
                                                 //console.log("Driving schedule is an array of driver objects");
 
-                                                (
-                                                    cluster.drivingSchedule as any[]
-                                                ).forEach((driverInfo: any) => {
+                                                cluster.drivingSchedule.forEach((driverInfo) => {
                                                     try {
                                                         if (
                                                             driverInfo &&
@@ -687,12 +686,6 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                                                 driverInfo.drivingDays
                                                             )
                                                         ) {
-                                                            const driverUser =
-                                                                cluster.users.find(
-                                                                    (u) =>
-                                                                        u.userId ===
-                                                                        driverInfo.userId
-                                                                );
                                                             const driverName =
                                                                 userIdToNameMap[
                                                                     driverInfo
@@ -730,7 +723,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                                 ).forEach(
                                                     ([day, driver]: [
                                                         string,
-                                                        any
+                                                        Driver
                                                     ]) => {
                                                         try {
                                                             console.log(
@@ -745,14 +738,6 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                                                 driver !== null
                                                             ) {
                                                                 //console.log(`Driver object for day ${day}:`, JSON.stringify(driver, null, 2));
-
-                                                                const driverUser =
-                                                                    cluster.users.find(
-                                                                        (u) =>
-                                                                            u.userId ===
-                                                                            driver.userId
-                                                                    );
-                                                                //console.log(`Found driver user:`, driverUser);
 
                                                                 const driverName =
                                                                     userIdToNameMap[
@@ -849,7 +834,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
 
                                         if (cluster.users) {
                                             cluster.users.forEach(
-                                                (user: any) => {
+                                                (user) => {
                                                     if (
                                                         user.drivingDays &&
                                                         Array.isArray(
@@ -998,7 +983,12 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                         const dbResults = {
                             carpools: transformedResults.carpools.map(
                                 (carpool) => {
-                                    const memberTuples = carpool.memberIds.map(
+                                    const {
+                                        memberIds,
+                                        ...carpoolWithoutMemberIds
+                                    } = carpool;
+
+                                    const memberTuples = memberIds.map(
                                         (id, index) => [
                                             id,
                                             carpool.members[index] || "Unknown",
@@ -1020,20 +1010,15 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                         if (
                                             driverIndex >= 0 &&
                                             driverIndex <
-                                                carpool.memberIds.length
+                                                memberIds.length
                                         ) {
                                             driverScheduleWithIds[day] =
-                                                carpool.memberIds[driverIndex];
+                                                memberIds[driverIndex];
                                         } else {
                                             driverScheduleWithIds[day] =
                                                 "unknown-id";
                                         }
                                     });
-
-                                    const {
-                                        memberIds,
-                                        ...carpoolWithoutMemberIds
-                                    } = carpool;
 
                                     return {
                                         ...carpoolWithoutMemberIds,
@@ -1081,42 +1066,42 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                     }`
                                 );
                             }
-                        } catch (error: any) {
+                        } catch (error) {
                             console.error(
                                 "Error saving optimization results:",
                                 error
                             );
                             setOptimizerError(
                                 `Failed to save results: ${
-                                    error.message || "Unknown error"
+                                    errorMessage(error) || "Unknown error"
                                 }`
                             );
                         }
-                    } catch (error: any) {
+                    } catch (error) {
                         console.error(
                             "Error transforming optimization results:",
                             error
                         );
                         setOptimizerError(
                             `Failed to process results: ${
-                                error.message || "Unknown error"
+                                errorMessage(error) || "Unknown error"
                             }`
                         );
                     }
-                } catch (error: any) {
+                } catch (error) {
                     console.error("Error running optimizer:", error);
                     setOptimizerError(
-                        `Optimizer error: ${error.message || "Unknown error"}`
+                        `Optimizer error: ${errorMessage(error) || "Unknown error"}`
                     );
                 }
             } else {
                 console.error("Carpool ID is null");
                 setOptimizerError("Missing carpool ID");
             }
-        } catch (error: any) {
+        } catch (error) {
             console.error("Unexpected error:", error);
             setOptimizerError(
-                `Unexpected error: ${error.message || "Unknown error"}`
+                `Unexpected error: ${errorMessage(error) || "Unknown error"}`
             );
         } finally {
             setLoading(false);
@@ -1375,7 +1360,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                 //console.log(data?.createCarpoolData.userData.carpools);
                 const foundCarpool =
                     data?.createCarpoolData?.[0]?.userData?.carpools.find(
-                        (c: { carpoolId: any }) => c.carpoolId === targetId
+                        (c: Carpool) => c.carpoolId === targetId
                     );
                 setFoundCarpool(foundCarpool);
                 console.log(foundCarpool);
@@ -1475,7 +1460,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
             });
 
             const updatedLoc: SharedLocation = {
-                name: carpoolOrgInfo.carpoolLocation.name, // doesn't handle name editing
+                name: carpoolOrgInfo.carpoolLocation!.name, // doesn't handle name editing
                 address: tempOrgAddress,
                 city: tempOrgCity,
                 state: tempOrgState,
@@ -1569,7 +1554,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
             ) {
                 const children = doc[0].userFormData.children || [];
                 const mappedChildren = children.map(
-                    (child: any, idx: number) => ({
+                    (child: FormChild, idx: number) => ({
                         id: child.id || `child-${idx}`,
                         name: child.name,
                     })
@@ -1723,16 +1708,6 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
         );
     };
 
-    const toggleMyAvailabilityDay = (dayIndex: number) => {
-        setTempDrivingDays((prev) => {
-            if (prev.includes(dayIndex)) {
-                return prev.filter((d) => d !== dayIndex);
-            } else {
-                return [...prev, dayIndex];
-            }
-        });
-    };
-
     // leaving carppol handlers
     const handleLeaveClick = () => {
         setIsLeaveModalOpen(true);
@@ -1772,9 +1747,9 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
 
             // redirect back to carpools page after successful leave
             router.push("/carpools");
-        } catch (error: any) {
+        } catch (error) {
             console.error("Error leaving carpool:", error);
-            setLeaveError(error.message || "Failed to leave carpool");
+            setLeaveError(errorMessage(error) || "Failed to leave carpool");
         } finally {
             setIsLeaving(false);
             setIsLeaveModalOpen(false);
@@ -1951,7 +1926,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                             <div className="text-gray text-base md:text-lg font-bold font-['Open Sans']">
                                                 Location
                                             </div>
-                                            <div className="text-gray text-sm md:text-base font-normal font-['Open Sans']">{`${carpoolOrgInfo?.carpoolLocation.name}, ${carpoolOrgInfo?.carpoolLocation.address}, ${carpoolOrgInfo?.carpoolLocation.city}, ${carpoolOrgInfo?.carpoolLocation.state} ${carpoolOrgInfo?.carpoolLocation.zipCode}`}</div>
+                                            <div className="text-gray text-sm md:text-base font-normal font-['Open Sans']">{`${carpoolOrgInfo?.carpoolLocation!.name}, ${carpoolOrgInfo?.carpoolLocation!.address}, ${carpoolOrgInfo?.carpoolLocation!.city}, ${carpoolOrgInfo?.carpoolLocation!.state} ${carpoolOrgInfo?.carpoolLocation!.zipCode}`}</div>
                                         </div>
                                         <div className="flex-col justify-start items-start mt-5 flex">
                                             <div className="text-gray text-base md:text-lg font-bold font-['Open Sans']">
@@ -2280,7 +2255,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                             .slice(0, 2)
                                             .map(
                                                 (
-                                                    carpool: any,
+                                                    carpool,
                                                     index: number
                                                 ) => (
                                                     <div
@@ -2313,7 +2288,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                                                                     driver,
                                                                                 ]: [
                                                                                     string,
-                                                                                    any
+                                                                                    Driver
                                                                                 ]) => {
                                                                                     let dayIndex;
 
@@ -2374,7 +2349,6 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                                                                     {
                                                                                         day,
                                                                                         driver,
-                                                                                        dayIndex,
                                                                                     },
                                                                                     idx
                                                                                 ) => {
@@ -2506,7 +2480,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                                                         0 ? (
                                                                         carpool.members.map(
                                                                             (
-                                                                                member: string[],
+                                                                                member,
                                                                                 idx: number
                                                                             ) => (
                                                                                 <div
@@ -2554,7 +2528,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                                 .slice(2)
                                                 .map(
                                                     (
-                                                        carpool: any,
+                                                        carpool,
                                                         index: number
                                                     ) => (
                                                         <div
@@ -2588,7 +2562,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                                                                         driver,
                                                                                     ]: [
                                                                                         string,
-                                                                                        any
+                                                                                        Driver
                                                                                     ]) => {
                                                                                         let dayIndex;
 
@@ -2649,7 +2623,6 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                                                                         {
                                                                                             day,
                                                                                             driver,
-                                                                                            dayIndex,
                                                                                         },
                                                                                         idx
                                                                                     ) => {
@@ -2780,7 +2753,7 @@ const CarpoolPage: React.FC<PoolInfoProps> = ({ userId, index }) => {
                                                                             0 ? (
                                                                             carpool.members.map(
                                                                                 (
-                                                                                    member: string[],
+                                                                                    member,
                                                                                     idx: number
                                                                                 ) => (
                                                                                     <div

@@ -1,15 +1,17 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import Button from "@components/atoms/Button";
-import { signIn, signOut } from "next-auth/react";
+import { signOut } from "next-auth/react";
 import AddModal from "./modals/add-modal";
 import TextInput from "@components/atoms/text-input";
-import NumberInput from "@components/atoms/number-input";
 import AddIcon from "./icons/AddIcon";
 import EditIcon from "./icons/EditIcon";
 import Loading from "@components/icons/Loading";
 import confetti from "canvas-confetti";
+
+type CarpoolDetails = Record<string, { createCarpoolData?: CreateCarpoolData }>;
 
 interface UserProfileProps {
     userId: string | undefined;
@@ -24,17 +26,13 @@ const UserProfile: React.FC<UserProfileProps> = ({ userId, name, email }) => {
     const [isChildModalOpen, setIsChildModalOpen] = useState(false);
     const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] =
         useState(false);
-    const [newDay, setNewDay] = useState("");
-    const [newTimeRange, setNewTimeRange] = useState("");
     const [newChildName, setNewChildName] = useState("");
     const [isEditingAvailability, setIsEditingAvailability] = useState(false);
     const [userFormData, setUserFormData] = useState<UserFormData | null>(null);
     const [userFormDataBackup, setUserFormDataBackup] =
         useState<UserFormData | null>(null);
-    const [userCarpoolData, setUserCarpoolData] = useState<any[]>([]);
-    const [carpoolDetails, setCarpoolDetails] = useState<{
-        [key: string]: any;
-    }>({});
+    const [userCarpoolData, setUserCarpoolData] = useState<Carpool[]>([]);
+    const [carpoolDetails, setCarpoolDetails] = useState<CarpoolDetails>({});
     const [isLoading, setIsLoading] = useState(true);
     const [isCarpoolLoading, setIsCarpoolLoading] = useState(true);
 
@@ -73,7 +71,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ userId, name, email }) => {
     }, [userId, handleUserFormGet]);
 
     // Extract fetchCarpoolData into a separate function
-    const fetchCarpoolData = async () => {
+    const fetchCarpoolData = useCallback(async () => {
         if (!userId) return;
 
         setIsCarpoolLoading(true);
@@ -83,12 +81,12 @@ const UserProfile: React.FC<UserProfileProps> = ({ userId, name, email }) => {
                 `/api/join-carpool-data?userId=${userId}`
             );
             const data = await response.json();
-            const joinedCarpools =
+            const joinedCarpools: Carpool[] =
                 data?.createCarpoolData?.[0]?.userData?.carpools || [];
             setUserCarpoolData(joinedCarpools);
 
             // Fetch details for each carpool
-            const carpoolPromises = joinedCarpools.map(async (carpool: any) => {
+            const carpoolPromises = joinedCarpools.map(async (carpool) => {
                 const carpoolResponse = await fetch(
                     `/api/create-carpool-data?carpoolId=${carpool.carpoolId}`
                 );
@@ -104,7 +102,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ userId, name, email }) => {
             });
 
             const carpoolResults = await Promise.all(carpoolPromises);
-            const carpoolDetailsMap = carpoolResults.reduce((acc, curr) => {
+            const carpoolDetailsMap = carpoolResults.reduce<CarpoolDetails>((acc, curr) => {
                 acc[curr.id] = curr.data;
                 return acc;
             }, {});
@@ -114,11 +112,11 @@ const UserProfile: React.FC<UserProfileProps> = ({ userId, name, email }) => {
         } finally {
             setIsCarpoolLoading(false);
         }
-    };
+    }, [userId]);
 
     useEffect(() => {
         fetchCarpoolData();
-    }, [userId]);
+    }, [fetchCarpoolData]);
 
     useEffect(() => {
         const hasShownConfetti = localStorage.getItem('hasShownConfetti');
@@ -138,7 +136,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ userId, name, email }) => {
                 return Math.random() * (max - min) + min;
             }
 
-            const interval: any = setInterval(function() {
+            const interval = setInterval(function() {
                 const timeLeft = animationEnd - Date.now();
 
                 if (timeLeft <= 0) {
@@ -212,35 +210,6 @@ const UserProfile: React.FC<UserProfileProps> = ({ userId, name, email }) => {
 
         setNewChildName("");
         setIsChildModalOpen(false);
-    };
-
-    const handleEditAvailability = () => {
-        if (!isEditingAvailability) {
-            setUserFormDataBackup(userFormData);
-        }
-        setIsEditingAvailability(!isEditingAvailability);
-    };
-
-    const handleAddAvailability = () => {
-        if (!newDay.trim() || !newTimeRange.trim()) {
-            alert("Please provide valid day and time range.");
-            return;
-        }
-        if (!userFormData) return;
-
-        const updatedAvailabilities = [
-            ...userFormData.availabilities,
-            { day: newDay.trim(), timeRange: newTimeRange.trim() },
-        ];
-
-        setUserFormData({
-            ...userFormData,
-            availabilities: updatedAvailabilities,
-        });
-
-        setNewDay("");
-        setNewTimeRange("");
-        setIsAvailabilityModalOpen(false);
     };
 
     const handleCancel = () => {
@@ -434,7 +403,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ userId, name, email }) => {
             {/* Left section - profile info */}
             <div className="flex flex-col items-center justify-center w-full md:w-1/3 gap-4">
                 <div className="rounded-full bg-gray flex items-center justify-center">
-                    <img
+                    <Image
                         width={150}
                         height={150}
                         src="/default_profile.png"
@@ -735,7 +704,7 @@ const UserProfile: React.FC<UserProfileProps> = ({ userId, name, email }) => {
                                                                                 >
                                                                                     {
                                                                                         carpoolInfo
-                                                                                            .createCarpoolData
+                                                                                            .createCarpoolData!
                                                                                             .carpoolName
                                                                                     }
                                                                                 </div>

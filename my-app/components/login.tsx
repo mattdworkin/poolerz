@@ -1,21 +1,12 @@
-import React from "react";
 import { signIn } from "@/auth";
 
-const Login: React.FC = () => {
-    const callbackUrl = "/";
+export default function Login() {
     return (
-        <div className="text-center">
-            <div
-                onClick={async () => {
-                    "use server";
-                    await signIn("google", { callbackUrl });
-                }}
-                className="flex items-center justify-center w-48 h-12 bg-white text-gray-700 rounded-md border border-gray-300 shadow hover:cursor-pointer hover:shadow-md space-x-2"
-            >
-                <span className="font-medium text-sm">Sign in with Google</span>
-            </div>
-        </div>
+        <form className="my-auto py-8" action={async () => {
+            "use server";
+            await signIn("google", { callbackUrl: "/" });
+        }}>
+            <button type="submit" className="action">Sign in with Google</button>
+        </form>
     );
-};
-
-export default Login;
+}

@@ -4,28 +4,16 @@ import clientPromise from "@/lib/db";
 const dbName = "poolerz";
 const collectionName = "user-carpool-data";
 
-// database connection
-async function connect() {
-    try {
-        const client = await clientPromise;
-        return client;
-    } catch (error) {
-        console.error("Failed to connect to the MongoDB server", error);
-        throw error;
-    }
-}
-
 // POST (user-carpool-data)
 async function postUserCarpoolData(userId: string, userData : JoinCarpoolData) {
     try {
         // make db connection
-        const client = await connect();
+        const client = await clientPromise;
         const db = client.db(dbName);
         const collection = db.collection(collectionName);
 
         // get any existing carpool Data
         const existingUser = await collection.findOne({ userId : userId});
-        console.log(existingUser);
 
         const JSON = {
             userId: userId,
@@ -73,11 +61,10 @@ async function postUserCarpoolData(userId: string, userData : JoinCarpoolData) {
 async function getUserCarpoolData(userId: string) {
     try {
         // make db connection
-        const client = await connect();
+        const client = await clientPromise;
         const db = client.db(dbName);
         const collection = db.collection(collectionName);
 
-        console.log(userId); // for testing only
 
         // get the userCarpoolData
         const userCarpoolData = await collection.findOne({ userId });;

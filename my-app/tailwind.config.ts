@@ -8,7 +8,14 @@ const config: Config = {
     ],
     theme: {
         extend: {
+            fontFamily: { sans: ["var(--font-geist-sans)", "Arial", "sans-serif"] },
+            borderRadius: { panel: "1.25rem", control: "0.75rem" },
+            spacing: { gutter: "clamp(1rem, 4vw, 3rem)" },
+            boxShadow: { panel: "0 8px 28px rgba(27, 65, 83, 0.06)" },
             colors: {
+                brand: "#24647E",
+                mist: "#F4F8FA",
+                line: "#DCE7EC",
                 background: "var(--background)",
                 foreground: "var(--foreground)",
                 lightblue: "#A5C2CF",

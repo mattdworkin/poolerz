@@ -4,18 +4,9 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import BackButton from "@/components/atoms/back-button";
 import AddModal from "@/components/modals/add-modal";
+import DaySelector, { DAYS_OF_WEEK } from "./atoms/day-selector";
 import Button from "@/components/atoms/Button";
 import Loading from "./icons/Loading";
-
-const DAYS_OF_WEEK = [
-    { label: "Su", value: "Su", number: 0 },
-    { label: "M", value: "M", number: 1 },
-    { label: "T", value: "T", number: 2 },
-    { label: "W", value: "W", number: 3 },
-    { label: "Th", value: "Th", number: 4 },
-    { label: "F", value: "F", number: 5 },
-    { label: "S", value: "S", number: 6 },
-];
 
 interface JoinCarpoolProps {
     userId: string | undefined;
@@ -76,7 +67,7 @@ function decodeDays(dayNumbers: number[]): string {
     return dayNumbers
         .map((num) => {
             const found = DAYS_OF_WEEK.find((d) => d.number === num);
-            return found ? found.value : "??";
+            return found ? found.name : "??";
         })
         .join(", ");
 }
@@ -123,7 +114,7 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
             .then((data) => {
                 const doc = data.userFormData;
                 const children = doc?.[0]?.userFormData?.children || []; // had to make this change
-                const mapped = children.map((child: any, idx: number) => ({
+                const mapped = children.map((child: { id?: string; name: string }, idx: number) => ({
                     id: child.id || `child-${idx}`,
                     name: child.name,
                     selected: false,
@@ -145,49 +136,39 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
     useEffect(() => {
         setFetchError("");
         setCarpoolDoc(null);
-        if (joinCode.length === 6) {
-            setLoading(true);
-            fetch(`/api/create-carpool-data?carpoolId=${joinCode}`)
-                .then((res) => {
-                    if (!res.ok) {
-                        setFetchError("No carpool found for that code.");
-                        setIsEnterVisible(false);
-                        setLoading(false);
-                        return null;
-                    }
-                    return res.json();
-                })
-                .then((data) => {
-                    if (
-                        !data ||
-                        !data.createCarpoolData ||
-                        data.createCarpoolData.length === 0
-                    ) {
-                        setFetchError("Carpool not found for that code.");
-                        setIsEnterVisible(false);
-                        setLoading(false);
-                        return;
-                    }
-                    const doc = Array.isArray(data.createCarpoolData)
-                        ? data.createCarpoolData[0]
-                        : data.createCarpoolData;
-                    setCarpoolDoc(doc);
-                    setIsEnterVisible(true);
-                })
-                .catch(() => {
-                    setFetchError("An error occurred while fetching data.");
-                    setIsEnterVisible(false);
-                })
-                .finally(() => {
-                    setLoading(false); // Ensure loading is stopped in all cases
-                });
-        } else {
-            setIsEnterVisible(false);
-        }
+        setIsEnterVisible(false);
+        setLoading(false);
+        if (joinCode.length !== 6) return;
+
+        const controller = new AbortController();
+        const { signal } = controller;
+        setLoading(true);
+        fetch(`/api/create-carpool-data?carpoolId=${encodeURIComponent(joinCode)}`, { signal })
+            .then(async (response) => {
+                const data = await response.json();
+                if (signal.aborted) return;
+                const doc = Array.isArray(data.createCarpoolData)
+                    ? data.createCarpoolData[0]
+                    : data.createCarpoolData;
+                if (!response.ok || !doc) {
+                    setFetchError(data.error === "Failure with GET create-carpool-data"
+                        ? "No carpool found for that code."
+                        : "Couldn’t check the code. Please try again.");
+                    return;
+                }
+                setCarpoolDoc(doc);
+                setIsEnterVisible(true);
+            })
+            .catch(() => {
+                if (!signal.aborted) setFetchError("Couldn’t check the code. Please try again.");
+            })
+            .finally(() => {
+                if (!signal.aborted) setLoading(false);
+            });
+        return () => controller.abort();
     }, [joinCode]);
 
     const handleEnterClick = () => {
-        console.log("carpool doc: ", carpoolDoc);
         if (!carpoolDoc) return;
 
         // first check if carpool is closed
@@ -232,13 +213,6 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
     const handleRiderToggle = (id: string) => {
         setRiders((prev) =>
             prev.map((r) => (r.id === id ? { ...r, selected: !r.selected } : r))
-        );
-    };
-
-    // toggle driving availability
-    const toggleAvailability = (day: string) => {
-        setDrivingAvailability((prev) =>
-            prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
         );
     };
 
@@ -296,10 +270,6 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
                 },
             ],
         };
-        console.log("Join Carpool Data:", joinUserData);
-
-        // add member
-        carpoolDoc.createCarpoolData.carpoolMembers.push(userId || "");
 
         try {
             // reformat so that's similar to createCarpoolData
@@ -317,7 +287,7 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
                 body: JSON.stringify({ joinCarpoolData: combine }),
             });
             const result = await response.json();
-            if (!response) {
+            if (!response.ok) {
                 setError(result.error || "Failed to add member to carpool.");
                 setLoading(false);
                 return;
@@ -344,17 +314,10 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
                 <div className="flex justify-start items-start w-11/12 mx-auto px-1">
                     <BackButton onClick={handleBackClick} />
                 </div>
-                <div className="h-auto flex flex-col w-10/12 max-w-2xl mx-auto p-4 gap-6 items-center justify-center text-center">
-                    <div className="text-black text-center text-2xl font-bold font-['Open Sans']">
-                        Join a Carpool
-                    </div>
-                    <p className="text-black text-center text-lg font-bold font-['Open Sans']">
-                        Enter a Join Code
-                    </p>
-                    <p className="text-black text-center text-lg font-['Open Sans']">
-                        Enter a code below to join a carpool organization
-                    </p>
-                    <div className="flex justify-center gap-2">
+                <div className="panel mx-auto mt-6 flex w-11/12 max-w-lg flex-col items-center gap-5 text-center">
+                    <h1 className="page-title">Join a carpool</h1>
+                    <p>Enter the six-character code from your carpool organizer.</p>
+                    <div className="grid w-full max-w-sm grid-cols-6 gap-1 sm:gap-2">
                         {Array.from({ length: 6 }).map((_, index) => (
                             <input
                                 key={index}
@@ -409,25 +372,22 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
                                     }
                                 }}
                                 id={`code-input-${index}`}
-                                className="w-12 h-16 border-2 border-gray text-center text-2xl font-bold font-['Open Sans']"
+                                aria-label={`Join code character ${index + 1}`}
+                                autoCapitalize="none"
+                                className="field min-w-0 text-center text-xl font-bold !px-0"
                             />
                         ))}
                     </div>
                     {fetchError && (
-                        <p className="text-red text-sm text-center">
+                        <p role="alert" className="text-red text-sm text-center">
                             {fetchError}
                         </p>
                     )}
                     {isEnterVisible && carpoolDoc && (
                         <div className="flex flex-col justify-center items-center">
-                            <button
-                                onClick={handleEnterClick}
-                                className="px-6 py-2 bg-blue rounded-md border border-blue text-white text-lg md:text-xl font-semibold font-['Open Sans']"
-                            >
-                                Enter
-                            </button>
+                            <Button text="Continue" onClick={handleEnterClick} />
                             {error && (
-                                <p className="text-red text-sm text-center mt-4">
+                                <p role="alert" className="text-red text-sm text-center mt-4">
                                     {error}
                                 </p>
                             )}
@@ -508,35 +468,29 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
     // Step 2: Join Form
     return (
         <>
-            <div className="w-11/12 mx-auto px-1">
-                <BackButton onClick={handleBackClick} />
-            </div>
-            <div className="flex flex-col w-full p-4 gap-4 items-center">
-                {/* Title */}
-                <div className="w-10/12 flex justify-start flex-col gap-2">
-                    <div className="justify-center text-2xl font-bold font-['Open Sans']">
-                        Join {carpoolDoc?.createCarpoolData.carpoolName}
-                    </div>
-                    <div className="justify-center text-xl font-normal font-['Open Sans']">
-                        Add Ride Information
-                    </div>
+            <div className="mx-auto flex w-11/12 max-w-5xl flex-col gap-6 pb-10">
+                <div>
+                    <BackButton onClick={handleBackClick} />
                 </div>
-                <div className="bg-white rounded-md p-4 flex flex-col gap-4 w-10/12">
+                <header>
+                    <h1 className="page-title break-words">Join {carpoolDoc?.createCarpoolData.carpoolName}</h1>
+                    <p className="mt-2 text-sm">Fields marked with <span className="text-red">*</span> are required.</p>
+                </header>
+                <div className="panel">
                     <form
                         onSubmit={handleSubmit}
-                        className="flex flex-col gap-6 w-full sm:flex-row justify-center"
+                        className="grid gap-6 lg:grid-cols-2 lg:gap-10"
                     >
-                        {/* Riders */}
-                        <div className="flex flex-col gap-6 w-full sm:w-1/2">
-                            <div className="flex flex-col gap-1">
-                                <label className="text-gray text-xl font-bold font-['Open Sans']">
+                        <div className="flex min-w-0 flex-col gap-6">
+                            <div className="flex min-w-0 flex-col gap-2">
+                                <h2 className="text-sm font-semibold">
                                     Riders <span className="text-red">*</span>
-                                </label>
-                                <div className="flex gap-4">
+                                </h2>
+                                <div className="flex flex-wrap gap-3">
                                     {riders.map((rider) => (
                                         <label
                                             key={rider.id}
-                                            className="flex items-center gap-1 font-['Open Sans']"
+                                            className="flex min-h-11 items-center gap-2 rounded-xl bg-mist px-3 break-all"
                                         >
                                             <input
                                                 type="checkbox"
@@ -544,7 +498,7 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
                                                 onChange={() =>
                                                     handleRiderToggle(rider.id)
                                                 }
-                                                className="form-checkbox h-5 w-5 accent-blue"
+                                                className="h-5 w-5 shrink-0 accent-brand"
                                             />
                                             <span className="text-black">
                                                 {rider.name}
@@ -554,48 +508,52 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
                                 </div>
                             </div>
                             {/* Your Address */}
-                            <div className="flex flex-col gap-1">
-                                <label className="text-gray text-xl font-bold font-['Open Sans']">
-                                    Your Address{" "}
+                            <div className="flex min-w-0 flex-col gap-2">
+                                <label htmlFor="address" className="text-sm font-semibold">
+                                    Your address{" "}
                                     <span className="text-red">*</span>
                                 </label>
                                 <input
                                     type="text"
                                     placeholder="Address"
+                                    id="address"
                                     value={address}
                                     onChange={(e) => setAddress(e.target.value)}
-                                    className="p-2 border border-gray rounded-md text-black focus:outline-none focus:border-blue"
+                                    className="field"
                                 />
                                 <input
                                     type="text"
                                     placeholder="City"
+                                    aria-label="City"
                                     value={city}
                                     onChange={(e) => setCity(e.target.value)}
-                                    className="p-2 border border-gray rounded-md text-black focus:outline-none focus:border-blue"
+                                    className="field"
                                 />
                                 <input
                                     type="text"
                                     placeholder="State"
+                                    aria-label="State"
                                     value={stateField}
                                     onChange={(e) =>
                                         setStateField(e.target.value)
                                     }
-                                    className="p-2 border border-gray rounded-md text-black focus:outline-none focus:border-blue"
+                                    className="field"
                                 />
                                 <input
                                     type="text"
                                     placeholder="Zip Code"
+                                    aria-label="ZIP code"
                                     value={zip}
                                     onChange={(e) => setZip(e.target.value)}
-                                    className="p-2 border border-gray rounded-md text-black focus:outline-none focus:border-blue"
+                                    className="field"
                                 />
                             </div>
                             {/* Carpool Info */}
-                            <div className="flex flex-col gap-1">
-                                <label className="text-gray text-xl font-bold font-['Open Sans']">
+                            <div className="flex min-w-0 flex-col gap-2">
+                                <h2 className="text-sm font-semibold">
                                     {carpoolDoc?.createCarpoolData.carpoolName}{" "}
                                     Information
-                                </label>
+                                </h2>
                                 <p className="text-black">
                                     Occurs Every:{" "}
                                     {decodeDays(
@@ -611,93 +569,55 @@ export default function JoinCarpool({ userId }: JoinCarpoolProps) {
                                 </p>
                             </div>
                         </div>
-                        <div className="flex flex-col gap-6 w-full sm:w-1/2">
+                        <div className="flex min-w-0 flex-col gap-6">
                             {/* Driving Availability */}
-                            <div className="flex flex-col gap-1">
-                                <label className="text-gray text-xl font-bold font-['Open Sans']">
-                                    Your Driving Availability{" "}
-                                    <span className="text-red">*</span>
-                                </label>
-                                <div className="flex flex-wrap gap-3">
-                                    {DAYS_OF_WEEK.map((day) => {
-                                        const selected =
-                                            drivingAvailability.includes(
-                                                day.value
-                                            );
-                                        return (
-                                            <div
-                                                key={day.value}
-                                                onClick={() =>
-                                                    toggleAvailability(
-                                                        day.value
-                                                    )
-                                                }
-                                                className={`flex items-center justify-center rounded-full cursor-pointer text-lg ${
-                                                    selected
-                                                        ? "bg-blue text-white"
-                                                        : "bg-white border border-gray text-gray"
-                                                }`}
-                                                style={{
-                                                    width: "40px",
-                                                    height: "40px",
-                                                }}
-                                            >
-                                                {day.label}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            </div>
+                            <DaySelector
+                                label="Your driving availability"
+                                selected={drivingAvailability}
+                                onChange={setDrivingAvailability}
+                            />
                             {/* Car Capacity */}
-                            <div className="flex flex-col gap-1">
-                                <label className="text-gray text-xl font-bold font-['Open Sans']">
-                                    Car Capacity{" "}
+                            <div className="flex min-w-0 flex-col gap-2">
+                                <label htmlFor="carCapacity" className="text-sm font-semibold">
+                                    Car capacity{" "}
                                     <span className="text-red">*</span>
                                 </label>
                                 <input
                                     type="number"
                                     placeholder="Enter capacity (max 8)"
+                                    id="carCapacity"
                                     value={carCapacity}
                                     onChange={(e) =>
                                         setCarCapacity(e.target.value)
                                     }
-                                    className="p-2 border border-gray rounded-md text-black focus:outline-none focus:border-blue"
+                                    className="field"
                                     max={8}
                                 />
                             </div>
                             {/* Additional Notes */}
-                            <div className="flex flex-col gap-1">
-                                <label className="text-gray text-xl font-bold font-['Open Sans']">
-                                    Additional Notes
+                            <div className="flex min-w-0 flex-col gap-2">
+                                <label htmlFor="additionalNotes" className="text-sm font-semibold">
+                                    Additional notes
                                 </label>
                                 <textarea
                                     placeholder="Enter comments, accommodations, etc."
+                                    id="additionalNotes"
                                     value={additionalNotes}
                                     onChange={(e) =>
                                         setAdditionalNotes(e.target.value)
                                     }
-                                    className="p-2 border border-gray rounded-md text-black focus:outline-none focus:border-blue"
+                                    className="field"
                                     rows={3}
                                 />
                             </div>
                             {error && (
-                                <p className="text-red text-sm">{error}</p>
+                                <p role="alert" className="text-red text-sm">{error}</p>
                             )}
-                            <button
-                                type="submit"
-                                disabled={isSubmitDisabled}
-                                className={`hover:opacity-75 px-6 py-2 rounded-md text-white text-lg md:text-xl font-semibold font-['Open Sans'] text-center ${
-                                    isSubmitDisabled
-                                        ? "bg-lightblue cursor-not-allowed"
-                                        : "bg-blue border border-blue"
-                                }`}
-                            >
-                                {!loading ? (
-                                    <span>Submit</span>
-                                ) : (
-                                    <span>Loading...</span>
-                                )}
-                            </button>
+                            <Button
+                                submit
+                                disabled={isSubmitDisabled || loading}
+                                text={loading ? "Saving…" : "Join carpool"}
+                            />
                         </div>
                     </form>
                 </div>

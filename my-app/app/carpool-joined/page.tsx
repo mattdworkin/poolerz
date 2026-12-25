@@ -1,5 +1,5 @@
-import React, { Suspense } from "react";
-import { redirect, useRouter, useSearchParams } from "next/navigation";
+import React from "react";
+import { redirect } from "next/navigation";
 import Header from "@/components/header";
 import Footer from "@/components/footer";
 import Main from "@/components/main";
@@ -25,12 +25,12 @@ const CarpoolJoinedPageContent: React.FC = async () => {
             <Header
                 userId={session?.user?.id}
                 isFormComplete={true}
-                currentPath="/carpool-created"
+                currentPath="/carpool-joined"
             />
             {session?.user?.id ? (
                 <JCComp />
             ) : (
-                <Main userName={session?.user?.name} />
+                <Main />
             )}
             <Footer />
         </div>

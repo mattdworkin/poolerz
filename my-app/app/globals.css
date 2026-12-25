@@ -2,25 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@layer base {
+  :root {
+    --background: #fff;
+    --foreground: #282936;
+  }
+
+  body { @apply bg-background text-foreground; }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer components {
+  .panel { @apply rounded-panel border border-line bg-white p-5 shadow-panel sm:p-7; }
+  .page-title { @apply text-3xl font-bold tracking-tight text-d sm:text-4xl; }
+  .action {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-d disabled:cursor-not-allowed disabled:bg-line disabled:text-gray;
+  }
+  .field {
+    @apply min-h-11 w-full min-w-0 rounded-control border border-slate-400 bg-white px-3 py-2 text-base text-d placeholder:text-slate-500 focus:border-brand disabled:bg-mist;
   }
 }
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+:focus-visible {
+  outline: 3px solid #176687 !important;
+  outline-offset: 3px;
 }
 
 .scrollbar-custom {
   scrollbar-width: thin;
   scrollbar-color: #4B859F #f3f4f6;
+}
+
+.rbc-calendar .rbc-toolbar { gap: .5rem; }
+.rbc-calendar .rbc-toolbar button { padding: .5rem .65rem; }
+.rbc-calendar .rbc-today { background: #eef7fa; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -33,7 +33,7 @@ export default async function Page() {
             isFormComplete={false}
             currentPath="/user-form"
           />
-          <Main userName={session?.user?.name} />
+          <Main />
           <Footer />
         </>
       )}

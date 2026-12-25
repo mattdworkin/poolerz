@@ -1,75 +1,51 @@
-import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/auth";
 import clientPromise from "@/lib/db";
+import { isId, isObject, readBody } from "../validation";
 
-const dbName = "poolerz";
-const collectionName = "carpools";
-
-async function connect() {
+export async function POST(request: Request) {
     try {
+        const session = await auth();
+        const userId = session?.user?.id;
+        if (!userId) {
+            return Response.json({ error: "Not authenticated" }, { status: 401 });
+        }
+
+        const { carpoolId, carpoolData } = await readBody(request);
+        if (!isId(carpoolId) || !isObject(carpoolData)) {
+            return Response.json({ error: "Invalid carpool data" }, { status: 400 });
+        }
+
         const client = await clientPromise;
-        return client;
-    } catch (error) {
-        console.error("Failed to connect to the MongoDB server", error);
-        throw error;
+        const collection = client.db("poolerz").collection("carpools");
+        const existing = await collection.findOne({ carpoolID: carpoolId });
+        if (!existing) {
+            return Response.json({ error: "Carpool not found" }, { status: 404 });
+        }
+
+        const current = existing.createCarpoolData;
+        const owner = current.creatorId === userId;
+        const updates: Record<string, unknown> = {};
+        if (owner) {
+            for (const field of ["carpoolName", "carpoolLocation", "carpoolDays", "startTime", "endTime", "notes", "isClosed"]) {
+                if (Object.hasOwn(carpoolData, field)) {
+                    updates[`createCarpoolData.${field}`] = carpoolData[field];
+                }
+            }
+        }
+
+        // Profile edits send a full snapshot, but members can only change riders.
+        if (owner || current.carpoolMembers?.includes(userId)) {
+            if (Array.isArray(carpoolData.riders) && carpoolData.riders.every(isId)) {
+                updates["createCarpoolData.riders"] = carpoolData.riders;
+            }
+        }
+        if (!Object.keys(updates).length) {
+            return Response.json({ error: "No permitted changes" }, { status: 403 });
+        }
+
+        await collection.updateOne({ _id: existing._id }, { $set: updates });
+        return Response.json({ success: true, message: "Carpool data updated successfully" });
+    } catch {
+        return Response.json({ error: "Failed to update carpool data" }, { status: 500 });
     }
 }
-
-export async function POST(request: NextRequest) {
-    try {
-        const body = await request.json();
-        const { carpoolId, carpoolData } = body;
-        
-        console.log("Updating carpool:", carpoolId);
-        console.log("Received carpoolData:", JSON.stringify(carpoolData));
-
-        if (!carpoolId || !carpoolData) {
-            console.error("Missing carpoolId or carpoolData");
-            return NextResponse.json(
-                { error: "Missing carpoolId or carpoolData" },
-                { status: 400 }
-            );
-        }
-
-        const client = await connect();
-        const db = client.db(dbName);
-        const collection = db.collection(collectionName);
-
-        const existingCarpool = await collection.findOne({ carpoolID: carpoolId });
-
-        if (!existingCarpool) {
-            console.error("Carpool not found:", carpoolId);
-            return NextResponse.json(
-                { error: "Carpool not found" },
-                { status: 404 }
-            );
-        }
-        
-        console.log("Found existing carpool:", JSON.stringify(existingCarpool));
-
-        try {
-            const updateResult = await collection.updateOne(
-                { carpoolID: carpoolId },
-                { $set: { createCarpoolData: carpoolData } }
-            );
-            
-            console.log("Update result:", JSON.stringify(updateResult));
-            
-            return NextResponse.json(
-                { success: true, message: "Carpool data updated successfully" },
-                { status: 200 }
-            );
-        } catch (dbError) {
-            console.error("Database update error:", dbError);
-            return NextResponse.json(
-                { error: `Database update error: ${(dbError as Error).message}` },
-                { status: 500 }
-            );
-        }
-    } catch (error) {
-        console.error("Failed to update carpool data", error);
-        return NextResponse.json(
-            { error: `Failed to update carpool data: ${(error as Error).message}` },
-            { status: 500 }
-        );
-    }
-} 

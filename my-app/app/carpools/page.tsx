@@ -20,7 +20,7 @@ export default async function Page() {
     }
 
     return (
-        <div className="flex items-center justify-between h-full min-h-screen flex-col text-d bg-w">
+        <div className="flex min-h-screen flex-col items-center bg-mist text-d">
             <Header
                 userId={session?.user?.id}
                 isFormComplete={isFormComplete}
@@ -29,7 +29,7 @@ export default async function Page() {
             {session?.user?.id ? (
                 <Carpools userId={session?.user?.id} />
             ) : (
-                <Main userName={session?.user?.name} />
+                <Main />
             )}
             <Footer />
         </div>

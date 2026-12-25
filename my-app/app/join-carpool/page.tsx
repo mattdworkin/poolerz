@@ -8,7 +8,7 @@ export default async function Page() {
     const session = await auth();
 
     return (
-        <div className="h-full min-h-screen flex items-center justify-between flex-col bg-w text-d">
+        <div className="flex min-h-screen flex-col items-center bg-mist text-d">
             <Header
                 userId={session?.user?.id}
                 isFormComplete={true}
@@ -17,7 +17,7 @@ export default async function Page() {
             {session?.user?.id ? (
                 <JoinCarpool userId={session?.user?.id} />
             ) : (
-                <Main userName={session?.user?.name} />
+                <Main />
             )}
             <Footer />
         </div>

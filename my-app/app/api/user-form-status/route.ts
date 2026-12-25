@@ -3,7 +3,7 @@ import { checkFormCompletion } from "@/lib/user-form-data";
 
 export async function GET(request: Request) {
     const session = await auth();
-    if (!session) {
+    if (!session?.user?.id) {
         return new Response(JSON.stringify({ error: "Not authenticated" }), {
             status: 401,
         });
@@ -18,6 +18,10 @@ export async function GET(request: Request) {
                 JSON.stringify({ error: "Invalid parameters" }),
                 { status: 400 }
             );
+        }
+
+        if (userId !== session.user.id) {
+            return Response.json({ error: "Forbidden" }, { status: 403 });
         }
 
         const isFormComplete = await checkFormCompletion(userId);

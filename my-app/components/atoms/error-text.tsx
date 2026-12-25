@@ -1,12 +1,13 @@
 interface Props {
+    id?: string;
     error?: string;
 }
 
-export default function ErrorText({ error }: Props) {
+export default function ErrorText({ id, error }: Props) {
     return (
         <>
             {error ? (
-                <div className="text-sm font-normal text-error-red mt-[0.3125rem]">
+                <div role="alert" id={id} className="mt-1 text-sm text-darkred">
                     {error}
                 </div>
             ) : null}
