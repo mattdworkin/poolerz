@@ -67,12 +67,30 @@ export async function getDrivingDistance(
       const url = `https://maps.googleapis.com/maps/api/distancematrix/json?units=imperial&origins=${encodeURIComponent(origins)}&destinations=${encodeURIComponent(destinations)}&mode=driving&key=${encodeURIComponent(apiKey)}`;
       
       const response = await axios.get(url, { timeout: 15000 });
-      const data = response.data;
-      
+      const data = response.data ?? {};
+
+      // Google reports quota/key problems (OVER_QUERY_LIMIT,
+      // REQUEST_DENIED, ...) in the top-level `status`, and per-route
+      // problems (ZERO_RESULTS, NOT_FOUND) in the element status; surface
+      // either instead of the misleading "No distance data returned."
+      // (same pattern as getCoordinatesFromAddress in coords.ts).
+      if (data.status && data.status !== 'OK') {
+        throw new Error(`Google returned status ${data.status}.`);
+      }
+
       // Optional chaining: an empty rows/elements array previously threw a
       // TypeError on elements[0].status instead of reaching the error below.
-      if (data.rows?.[0]?.elements?.[0]?.status === 'OK') {
-        const element = data.rows[0].elements[0];
+      const element = data.rows?.[0]?.elements?.[0];
+      if (element?.status && element.status !== 'OK') {
+        throw new Error(`Google returned element status ${element.status}.`);
+      }
+      if (
+        element?.status === 'OK' &&
+        typeof element.distance?.text === 'string' &&
+        Number.isFinite(element.distance?.value) &&
+        typeof element.duration?.text === 'string' &&
+        Number.isFinite(element.duration?.value)
+      ) {
         return {
           distanceText: element.distance.text,     // e.g. "43.1 mi"
           distanceValue: element.distance.value,   // e.g. 69307 (in meters)
